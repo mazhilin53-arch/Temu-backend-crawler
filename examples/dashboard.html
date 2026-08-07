@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Temu 流量分析看板</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f0f2f5; color: #1f2937; padding: 20px; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #6b7280; font-size: 13px; margin-bottom: 16px; }
+  .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; background: #fff; padding: 12px 16px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .toolbar label { font-size: 13px; color: #374151; }
+  select, button { padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; background: #fff; }
+  button { cursor: pointer; background: #2563eb; color: #fff; border: none; }
+  button:hover { opacity: .9; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card .label { font-size: 12px; color: #6b7280; }
+  .card .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .card .delta { font-size: 12px; margin-top: 2px; }
+  .up { color: #16a34a; }
+  .down { color: #dc2626; }
+  .table-wrap { background: #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); overflow: auto; max-height: 70vh; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid #f0f0f0; white-space: nowrap; }
+  th { background: #f9fafb; color: #374151; font-weight: 600; position: sticky; top: 0; z-index: 1; }
+  th:first-child, td:first-child { text-align: left; }
+  th.sticky-col, td.sticky-col { position: sticky; left: 0; background: #fff; z-index: 2; }
+  th.sticky-col { background: #f9fafb; }
+  .goods-cell { display: flex; align-items: center; gap: 8px; }
+  .goods-cell img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; flex-shrink: 0; }
+  .goods-cell .name { font-size: 12px; line-height: 1.3; max-width: 260px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; margin-left: 4px; }
+  .tag-warn { background: #fef3c7; color: #92400e; }
+  .tag-ok { background: #dcfce7; color: #166534; }
+  .tag-accel { background: #dbeafe; color: #1e40af; }
+  .tag-off { background: #f3f4f6; color: #6b7280; }
+  .tag-unsold { background: #fee2e2; color: #991b1b; }
+  .empty { text-align: center; color: #9ca3af; padding: 40px; }
+  .status { font-size: 12px; color: #6b7280; }
+  .delta-cell { font-size: 11px; display: block; margin-top: 2px; }
+  .legend { font-size: 12px; color: #6b7280; margin-bottom: 12px; background: #fff; padding: 10px 16px; border-radius: 10px; }
+  .legend b { color: #374151; }
+  .live { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #16a34a; margin-right: 4px; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .tabs { display: flex; gap: 4px; margin-bottom: 16px; background: #fff; padding: 6px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .tab { padding: 8px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; color: #6b7280; user-select: none; }
+  .tab.active { background: #2563eb; color: #fff; font-weight: 600; }
+  .tab:hover:not(.active) { background: #f3f4f6; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+  .act-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+  .act-card-head { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px dashed #e5e7eb; }
+  .act-card-title { font-weight: 600; font-size: 14px; flex: 1; min-width: 240px; }
+  .act-card-fields { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 12px; }
+  .act-card-fields .field { white-space: normal; word-break: break-word; }
+  .act-card-fields .label { color: #9ca3af; margin-right: 4px; }
+  .act-card-fields .val { color: #1f2937; font-weight: 500; }
+  .act-sku-table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 8px; }
+  .act-sku-table th, .act-sku-table td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #f3f4f6; }
+  .act-sku-table th { background: #f9fafb; color: #6b7280; font-weight: 600; }
+input[type="search"], input.spu-search { padding: 6px 10px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; min-width: 220px; }
+.spu-bar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.spu-table th, .spu-table td { padding: 7px 10px; text-align: left; }
+.spu-table input[type="text"] { padding: 5px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 13px; width: 100%; }
+.spu-table .save-btn { padding: 4px 12px; font-size: 12px; }
+.spu-table .del-btn { padding: 4px 10px; font-size: 12px; background: #fff; color: #dc2626; border: 1px solid #dc2626; }
+.spu-table .del-btn:hover { background: #fee2e2; }
+.spu-tag { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11px; background: #dcfce7; color: #166534; }
+.spu-tag.empty { background: #fef3c7; color: #92400e; }
+.btnSave-on { background: #16a34a; }
+
+</style>
+</head>
+<body>
+  <h1>Temu 卖家流量分析看板 <span class="status"><span class="live"></span>30秒自动刷新</span></h1>
+  <div class="sub" id="meta">加载中…</div>
+
+  <div class="tabs">
+    <div class="tab active" data-pane="flow">流量分析</div>
+    <div class="tab" data-pane="ads">广告数据</div>
+    <div class="tab" data-pane="activity">活动报名</div>
+    <div class="tab" data-pane="product">商品详情</div>
+    <div class="tab" data-pane="spu">SPU 命名</div>
+  </div>
+
+  <div class="toolbar">
+    <label>店铺：<select id="shopSel"></select></label>
+    <label>排序：<select id="sortSel">
+      <option value="impression_count">曝光量</option>
+      <option value="click_count">点击量</option>
+      <option value="order_pay_order_num">支付订单量</option>
+      <option value="order_pay_goods_num">支付件数</option>
+      <option value="click_impression_rate">点击率</option>
+      <option value="click_order_ratio">点击订单转化率</option>
+      <option value="order_pay_impression_rate">曝光订单转化率</option>
+    </select></label>
+    <label id="searchLabel">搜索：<input id="searchBox" class="spu-search" type="search" placeholder="按别名/商品标题过滤（别名优先）"></label>
+    <button id="refreshBtn">立即刷新</button>
+    <button id="exportBtn" style="margin-left:6px">导出 Excel</button>
+    <span class="status" id="status"></span>
+  </div>
+
+  <!-- 导出弹框：上=SPU 流量广告表，下=SPU 下 SKU 明细表，各自独立生成 -->
+  <div id="exportModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:999;align-items:center;justify-content:center">
+    <div style="background:#fff;border-radius:10px;padding:20px 24px;max-width:680px;width:94%;max-height:88vh;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.2)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <h3 style="margin:0;font-size:15px">导出 Excel（可分区、分次导出）</h3>
+        <button id="exportClose" style="border:none;background:none;font-size:18px;cursor:pointer;color:#9ca3af">×</button>
+      </div>
+      <div id="exportContent" style="display:flex;flex-direction:column;gap:14px"></div>
+    </div>
+  </div>
+
+  <div class="legend" id="legend">
+    <b>状态统计（当前数据）：</b>
+    <span id="legendFlow"></span> ｜ <span id="legendGrow"></span> ｜ <span id="legendSite"></span>
+  </div>
+
+  <div class="pane active" id="pane-flow">
+  <div class="metrics" id="metrics"></div>
+  <div class="table-wrap">
+    <table id="tbl">
+      <thead>
+        <tr>
+          <th class="sticky-col">商品</th>
+          <th>曝光量</th>
+          <th>点击量</th>
+          <th>点击率</th>
+          <th>支付订单量</th>
+          <th>支付件数</th>
+          <th>点击订单转化率</th>
+          <th>曝光订单转化率</th>
+          <th>流量限制</th>
+          <th>流量加速</th>
+          <th>售卖</th>
+          <th>站点</th>
+          <th>采集时间</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+  </div>
+
+  <div class="pane" id="pane-ads">
+  <h2 style="margin: 24px 0 8px; font-size: 18px;">广告数据（ads_detail，每个广告一行）</h2>
+  <div class="sub" id="adMeta">广告数据加载中…</div>
+  <div class="table-wrap">
+    <table id="adTbl">
+      <thead>
+        <tr>
+          <th class="sticky-col">店铺/商品</th>
+          <th>目标ROAS</th>
+          <th>推广日预算</th>
+          <th>每笔成交花费(全域)</th>
+          <th>总花费</th>
+          <th>采集时间</th>
+        </tr>
+      </thead>
+      <tbody id="adTbody"></tbody>
+    </table>
+  </div>
+
+  </div>
+
+  <div class="pane" id="pane-activity">
+  <h2 style="margin: 24px 0 8px; font-size: 18px;">活动报名记录（enroll/list，仅未开始/进行中）</h2>
+  <div style="margin: 8px 0;">
+    <label style="font-size:13px;color:#374151;cursor:pointer;user-select:none;">
+      <input type="checkbox" id="effFilter" style="vertical-align:middle;margin-right:4px;">仅显示生效活动（匹配 semiEffectiveProductList 的 enrollId）
+    </label>
+    <span id="effMeta" style="margin-left:12px;font-size:12px;color:#9ca3af;"></span>
+  </div>
+  <div class="sub" id="actMeta">活动数据加载中…</div>
+  <div id="actCards"></div>
+  </div>
+
+  <div class="pane" id="pane-product">
+  <h2 style="margin: 24px 0 8px; font-size: 18px;">商品详情（product/skc/pageQuery，每个 SKU 一行 → 按 SPU 分组）</h2>
+  <div class="sub" id="prdMeta">商品详情加载中…</div>
+  <div style="margin: 10px 0;">
+    <button id="importSkuBtn" class="save-btn">导入Excel（真实库存 / SKU产品名）</button>
+    <input type="file" id="importSkuFile" accept=".xlsx,.xls,.csv" style="display:none">
+    <span id="importSkuMsg" style="margin-left:10px;font-size:12px;color:#6b7280"></span>
+  </div>
+  <div id="importPreviewWrap" style="display:none;margin:10px 0;padding:12px;background:#fff;border:1px solid #e5e7eb;border-radius:8px">
+    <div style="font-weight:600;margin-bottom:8px">导入预览（确认后才写入）</div>
+    <div id="importPreviewTable" style="overflow:auto;max-height:320px"></div>
+    <div style="margin-top:10px">
+      <button id="importConfirmBtn" class="save-btn">确认导入</button>
+      <button id="importCancelBtn" style="margin-left:8px;padding:6px 12px;border:1px solid #d1d5db;border-radius:6px;background:#f9fafb;cursor:pointer">取消</button>
+    </div>
+  </div>
+  <div id="prdCards"></div>
+  </div>
+
+  <div class="pane" id="pane-spu">
+  <div class="spu-bar">
+    <input id="spuSearch" type="search" placeholder="按 SPU ID / 商品标题 / 别名过滤" class="spu-search">
+    <button id="spuRefreshBtn" class="save-btn">刷新列表</button>
+    <span class="status" id="spuMeta" style="font-size:13px;color:#6b7280;"></span>
+  </div>
+  <div class="table-wrap" style="max-height:70vh;">
+    <table class="spu-table" id="spuTbl">
+      <thead>
+        <tr>
+          <th>已绑</th>
+          <th>SPU ID</th>
+          <th>商品标题（参考，最近采集）</th>
+          <th>你的命名</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="spuTbody"></tbody>
+    </table>
+  </div>
+  </div>
+
+<script>
+const API_SHOPS = '/api/shops';
+const API_SNAPSHOT = '/api/snapshot';
+const API_AD = '/api/ad-snapshot';
+const API_ACT = '/api/activity-snapshot';
+const API_PRD = '/api/product-detail-snapshot';
+const API_SPU_LIST = '/api/spu-list';
+const API_SPU_ALIAS = '/api/spu-alias';
+let allShops = [];
+let currentShop = null; // null = 全部店铺各自最新
+let timer = null;
+let currentSearch = ''; // 顶部搜索框输入（用于 flow/ads/activity 三个 tab）
+let allSpuRows = []; // SPU 命名表当前数据（用于本地过滤）
+let currentPane = 'flow'; // 当前激活 pane
+
+/* ---------- 顶部搜索框：flow/ads/activity 三个 tab 通用过滤（别名优先，原标题兜底） ---------- */
+function filterBySearch(it, aliasKey, titleKey) {
+  if (!currentSearch) return true;
+  const kw = currentSearch.toLowerCase();
+  const alias = (it[aliasKey] || '').toString().toLowerCase();
+  const title = (it[titleKey] || '').toString().toLowerCase();
+  // 别名优先：有别名就只看别名是否包含；没绑才看原标题
+  if (it[aliasKey]) return alias.includes(kw);
+  return title.includes(kw);
+}
+
+async function loadShops() {
+  try {
+    const r = await fetch(API_SHOPS + '?t=' + Date.now());
+    allShops = await r.json();
+  } catch (e) {
+    allShops = [];
+  }
+  const sel = document.getElementById('shopSel');
+  const opts = ['<option value="">全部店铺（各自最新）</option>']
+    .concat(allShops.map(s => `<option value="${s.mall_id}">${s.shop_name||''} (${s.mall_id})</option>`));
+  sel.innerHTML = opts.join('');
+  sel.onchange = () => { currentShop = sel.value || null; loadSnapshot(); loadAdSnapshot(); loadActivitySnapshot(); loadProductDetail(); };
+}
+
+async function loadSnapshot() {
+  const st = document.getElementById('status');
+  st.textContent = '加载中…';
+  try {
+    const qs = (currentShop ? 'mallId=' + encodeURIComponent(currentShop) + '&' : '') + 't=' + Date.now();
+    const url = API_SNAPSHOT + '?' + qs;
+    const r = await fetch(url);
+    const items = await r.json();
+    render(items);
+    const filteredCount = (items || []).filter(it => filterBySearch(it, 'alias_name', 'goods_name')).length;
+    const now = new Date().toLocaleTimeString();
+    st.textContent = `共 ${items.length} 个商品${currentSearch ? `（搜索命中 ${filteredCount}）` : ''} ｜ 更新于 ${now}`;
+  } catch (e) {
+    st.textContent = '加载失败：' + e.message + '（请确保 receiver_server.py 在运行）';
+  }
+}
+
+function render(items) {
+  if (!items || !items.length) {
+    document.getElementById('metrics').innerHTML = '';
+    document.getElementById('tbody').innerHTML = '<tr><td colspan="13" class="empty">暂无数据</td></tr>';
+    document.getElementById('meta').textContent = '暂无采集数据';
+    return;
+  }
+  const sortKey = document.getElementById('sortSel').value;
+  // 搜索过滤（别名优先，原标题兜底）
+  const filtered = items.filter(it => filterBySearch(it, 'alias_name', 'goods_name'));
+  const sorted = [...filtered].sort((a, b) => (b[sortKey] || 0) - (a[sortKey] || 0));
+
+  // 汇总（可能多店铺，按商品聚合）
+  const sum = (k) => filtered.reduce((s, it) => s + (Number(it[k]) || 0), 0);
+  const avgRel = (k) => {
+    const vs = filtered.filter(it => it[k] != null).map(it => Number(it[k]));
+    return vs.length ? (vs.reduce((s, v) => s + v, 0) / vs.length * 100).toFixed(1) + '%' : '-';
+  };
+  const avgVal = (k) => { const vs = filtered.filter(it=>it[k]!=null).map(it=>Number(it[k])); return vs.length ? vs.reduce((s,v)=>s+v,0)/vs.length : 0; };
+  const metrics = [
+    ['商品数', filtered.length, ''],
+    ['总曝光量', fmt(sum('impression_count')), deltaText(avgRel('impression_count_link_relative'))],
+    ['总点击量', fmt(sum('click_count')), deltaText(avgRel('click_count_link_relative'))],
+    ['总支付订单', fmt(sum('order_pay_order_num')), deltaText(avgRel('order_pay_order_num_link_relative'))],
+    ['总支付件数', fmt(sum('order_pay_goods_num')), deltaText(avgRel('order_pay_goods_num_link_relative'))],
+    ['平均点击率', pct(avgVal('click_impression_rate')), deltaText(avgRel('click_impression_rate_link_relative'))],
+    ['平均点击订单转化率', pct(avgVal('click_order_ratio')), deltaText(avgRel('click_order_ratio_link_relative'))],
+    ['平均曝光订单转化率', pct(avgVal('order_pay_impression_rate')), deltaText(avgRel('order_pay_impression_rate_link_relative'))],
+  ];
+  document.getElementById('metrics').innerHTML = metrics.map(m =>
+    `<div class="card"><div class="label">${m[0]}</div><div class="value">${m[1]}</div><div class="delta">${m[2]}</div></div>`
+  ).join('');
+
+  // 元信息：店铺 + 最新采集时间（店铺名用 supplier_name）
+  const malls = [...new Set(filtered.map(it => it.mall_id))];
+  const latest = filtered.length ? Math.max(...filtered.map(it => it.captured_at || 0)) : 0;
+  const d = latest ? new Date(latest).toLocaleString() : '-';
+  const shopTxt = malls.length === 1 ? ((filtered[0].supplier_name || filtered[0].shop_name) + ' (' + malls[0] + ')') : (malls.length + ' 个店铺');
+  document.getElementById('meta').textContent = `${shopTxt} ｜ 最新采集 ${d} ｜ 数据日期 ${filtered[0] ? filtered[0].pt || '-' : '-'} ｜ 实时数据`;
+
+  // 商品单元格：绑了别名就别名为主(粗体)、原标题在下；没绑就只显示原标题
+  function goodsCell(it) {
+    const img = it.main_image_url ? `<img src="${it.main_image_url}" onerror="this.style.display='none'">` : '';
+    const shopInfo = malls.length > 1 ? `<div style="font-size:11px;color:#9ca3af">${it.supplier_name||''}</div>` : '';
+    const spuLine = `<div style="font-size:11px;color:#9ca3af">SPU ${it.product_id||''}</div>`;
+    if (it.alias_name) {
+      return `<td class="sticky-col"><div class="goods-cell">${img}<div><div class="name" style="font-weight:600">${escapeHtml(it.alias_name)}</div><div class="name" style="font-size:11px;color:#9ca3af;font-weight:400">${escapeHtml(it.goods_name||'')}</div>${spuLine}${shopInfo}</div></div></td>`;
+    }
+    return `<td class="sticky-col"><div class="goods-cell">${img}<div><div class="name">${escapeHtml(it.goods_name||'')}</div>${spuLine}${shopInfo}</div></div></td>`;
+  }
+
+  // 商品表格
+  document.getElementById('tbody').innerHTML = sorted.map(it => `
+    <tr>
+      ${goodsCell(it)}
+      <td>${fmt(it.impression_count)}<span class="delta-cell ${cls(it.impression_count_link_relative)}">${rel(it.impression_count_link_relative)}</span></td>
+      <td>${fmt(it.click_count)}<span class="delta-cell ${cls(it.click_count_link_relative)}">${rel(it.click_count_link_relative)}</span></td>
+      <td>${pct(it.click_impression_rate)}<span class="delta-cell ${cls(it.click_impression_rate_link_relative)}">${rel(it.click_impression_rate_link_relative)}</span></td>
+      <td>${fmt(it.order_pay_order_num)}<span class="delta-cell ${cls(it.order_pay_order_num_link_relative)}">${rel(it.order_pay_order_num_link_relative)}</span></td>
+      <td>${fmt(it.order_pay_goods_num)}<span class="delta-cell ${cls(it.order_pay_goods_num_link_relative)}">${rel(it.order_pay_goods_num_link_relative)}</span></td>
+      <td>${pct(it.click_order_ratio)}<span class="delta-cell ${cls(it.click_order_ratio_link_relative)}">${rel(it.click_order_ratio_link_relative)}</span></td>
+      <td>${pct(it.order_pay_impression_rate)}<span class="delta-cell ${cls(it.order_pay_impression_rate_link_relative)}">${rel(it.order_pay_impression_rate_link_relative)}</span></td>
+      <td>${flowLimitTag(it.flow_limit_status)}</td>
+      <td>${flowGrowTag(it.flow_grow_status)}</td>
+      <td>${siteStatusTag(it.site_status)}</td>
+      <td>${it.site_name||'-'}</td>
+      <td>${it.captured_at ? new Date(it.captured_at).toLocaleString() : '-'}</td>
+    </tr>`).join('');
+  updateLegend(filtered);
+}
+
+// 动态统计各状态商品数（流量限制/流量加速/售卖）
+function updateLegend(items) {
+  const cnt = (key, val) => items.filter(it => it[key] === val).length;
+  const span = (label, cls, n) => `<span class="tag ${cls}">${label} ${n}</span>`;
+  document.getElementById('legendFlow').innerHTML =
+    '流量限制：' + span('待关注', 'tag-warn', cnt('flow_limit_status', 2)) + ' ' +
+    span('预测下滑', 'tag-unsold', cnt('flow_limit_status', 1)) + ' ' +
+    span('正常', 'tag-ok', cnt('flow_limit_status', 0));
+  document.getElementById('legendGrow').innerHTML =
+    '流量加速：' + span('加速中', 'tag-accel', cnt('flow_grow_status', 1)) + ' ' +
+    span('未开启', 'tag-off', cnt('flow_grow_status', 0));
+  document.getElementById('legendSite').innerHTML =
+    '售卖：' + span('在售', 'tag-ok', cnt('site_status', 1)) + ' ' +
+    span('未售', 'tag-unsold', cnt('site_status', 0));
+}
+
+function escapeHtml(str) {
+  return String(str == null ? '' : str).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function fmt(v) { return v == null ? '-' : Number(v).toLocaleString(); }
+function pct(v) { return v == null ? '-' : Number(v).toFixed(2) + '%'; }
+function rel(v) { return v == null ? '' : (v >= 0 ? '+' : '') + (Number(v) * 100).toFixed(1) + '%'; }
+function cls(v) { if (v == null) return ''; return v >= 0 ? 'up' : 'down'; }
+function deltaText(s) { return s && s !== '-' ? '环比 ' + s : ''; }
+function flowLimitTag(v) {
+  if (v === 2) return '<span class="tag tag-warn">待关注</span>';
+  if (v === 1) return '<span class="tag tag-unsold">预测下滑</span>';
+  if (v === 0) return '<span class="tag tag-ok">正常</span>';
+  return v == null ? '-' : v;
+}
+function flowGrowTag(v) {
+  if (v === 1) return '<span class="tag tag-accel">加速中</span>';
+  if (v === 0) return '<span class="tag tag-off">未开启</span>';
+  return v == null ? '-' : v;
+}
+function siteStatusTag(v) {
+  if (v === 1) return '<span class="tag tag-ok">在售</span>';
+  if (v === 0) return '<span class="tag tag-unsold">未售</span>';
+  return v == null ? '-' : v;
+}
+
+document.getElementById('sortSel').onchange = () => loadSnapshot();
+document.getElementById('refreshBtn').onclick = () => { loadSnapshot(); loadAdSnapshot(); loadActivitySnapshot(); loadProductDetail(); loadProductDetail(); if (currentPane === 'spu') loadSpuList(); };
+const effFilterCb = document.getElementById('effFilter');
+if (effFilterCb) effFilterCb.onchange = () => loadActivitySnapshot();
+
+// 页面重新可见时（切走再回来）自动刷新流量+广告
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { loadSnapshot(); loadAdSnapshot(); loadActivitySnapshot(); loadProductDetail(); }
+});
+
+// 启动：加载店铺 + 拉快照 + 30秒定时刷新
+// 生效活动 enrollId 集合（当前店铺或全部，用于"仅显示生效活动"过滤）
+let effectiveEnrollIds = null; // null=未加载；Set=已加载
+
+async function loadActivitySnapshot() {
+  try {
+    const qs = (currentShop ? 'mallId=' + encodeURIComponent(currentShop) + '&' : '') + 't=' + Date.now();
+    const r = await fetch(API_ACT + '?' + qs);
+    const rows = await r.json();
+    // 并行加载生效活动集合
+    loadEffectiveSet();
+    renderActivity(rows);
+  } catch (e) {
+    document.getElementById('actMeta').textContent = '活动数据加载失败：' + e.message;
+  }
+}
+
+async function loadEffectiveSet() {
+  try {
+    const qs = (currentShop ? 'mallId=' + encodeURIComponent(currentShop) + '&' : '') + 't=' + Date.now();
+    const r = await fetch('/api/effective-snapshot?' + qs);
+    const list = await r.json();
+    effectiveEnrollIds = new Set((list || []).map(x => String(x.enroll_id)).filter(Boolean));
+    const meta = document.getElementById('effMeta');
+    if (meta) meta.textContent = `已加载 ${effectiveEnrollIds.size} 个生效活动`;
+    const cb = document.getElementById('effFilter');
+    if (cb && cb.checked) loadActivitySnapshot();
+  } catch (e) {
+    effectiveEnrollIds = null;
+  }
+}
+
+function renderActivity(rows) {
+  const cards = document.getElementById('actCards');
+  const meta = document.getElementById('actMeta');
+  if (!rows || !rows.length) {
+    cards.innerHTML = '<div class="empty" style="padding:40px;text-align:center;color:#9ca3af">暂无活动数据</div>';
+    meta.textContent = '暂无活动数据（扩展会在采完广告后采 enroll/list）';
+    return;
+  }
+  // 搜索过滤（别名优先，原标题兜底）
+  let filtered = rows.filter(r => filterBySearch(r, 'alias_name', 'product_name'));
+  // 仅显示生效活动（匹配生效活动的 enrollId 集合）
+  const effCb = document.getElementById('effFilter');
+  const effOn = effCb && effCb.checked && effectiveEnrollIds;
+  if (effOn) {
+    filtered = filtered.filter(r => effectiveEnrollIds.has(String(r.enroll_id)));
+    if (!filtered.length) {
+      cards.innerHTML = '<div class="empty" style="padding:40px;text-align:center;color:#9ca3af">没有匹配生效活动的报名记录（可能还没采 semiEffectiveProductList）</div>';
+      meta.textContent = `${rows.length} 条活动中 ${effectiveEnrollIds.size} 个生效活动无匹配`;
+      return;
+    }
+  }
+  if (!filtered.length) {
+    cards.innerHTML = '<div class="empty" style="padding:40px;text-align:center;color:#9ca3af">无匹配活动（清空搜索框看全部）</div>';
+    meta.textContent = `${rows.length} 条活动中无匹配 "${escapeHtml(currentSearch)}"`;
+    return;
+  }
+  const shopCount = new Set(filtered.map(r => r.mall_id)).size;
+  const sk = document.getElementById('sortSel').value;
+  const sorted = [...filtered].sort((a,b) => {
+    const av = a[sk], bv = b[sk];
+    if (typeof av === 'string' || typeof bv === 'string') return String(bv||'').localeCompare(String(av||''));
+    return (parseFloat(bv)||0) - (parseFloat(av)||0);
+  });
+  let html = '';
+  sorted.forEach(r => {
+    const skus = (() => { try { return JSON.parse(r.sku_detail || '[]'); } catch { return []; } })();
+    const statusTag = r.session_status === 1 ? '<span class="tag tag-warn">未开始</span>' : (r.session_status === 2 ? '<span class="tag tag-ok">进行中</span>' : r.session_status);
+    const enrollTag = r.enroll_status === 2 ? ' <span class="tag tag-unsold">报名失败</span>' : '';
+    const img = r.picture_url ? `<img src="${r.picture_url}" onerror="this.style.display='none'" style="width:48px;height:48px;object-fit:cover;border-radius:6px;flex-shrink:0">` : '';
+    const collectStr = r.captured_at ? new Date(r.captured_at).toLocaleString() : '-';
+    const nameLine = r.alias_name ? `<span style="font-weight:600">${escapeHtml(r.alias_name)}</span> <span style="font-size:11px;color:#9ca3af;font-weight:400">${escapeHtml((r.product_name||'').slice(0,40))}</span>` : escapeHtml((r.product_name||'').slice(0,50));
+    html += `<div class="act-card">
+      <div class="act-card-head">
+        ${img}
+        <div class="act-card-title">${escapeHtml(r.shop_name||'')} ｜ ${nameLine} <span style="font-size:11px;color:#9ca3af;font-weight:400">SPU ${escapeHtml(r.product_id||'')}</span></div>
+        <div>${statusTag}${enrollTag}</div>
+      </div>
+      <div class="act-card-fields" style="margin-top:10px">
+        <div class="field"><span class="label">活动主题：</span><span class="val">${escapeHtml(r.activity_thematic_name||'-')}</span></div>
+        <div class="field"><span class="label">活动类型：</span><span class="val">${escapeHtml(r.activity_type_name||'-')}</span></div>
+        <div class="field"><span class="label">enrollId：</span><span class="val">${escapeHtml(r.enroll_id||'-')}</span></div>
+        <div class="field"><span class="label">活动库存：</span><span class="val">${r.activity_stock==null?'-':r.activity_stock}</span></div>
+        <div class="field"><span class="label">剩余库存：</span><span class="val">${r.remaining_activity_stock==null?'-':r.remaining_activity_stock}</span></div>
+        <div class="field"><span class="label">开始时间：</span><span class="val">${r.start_date_str||'-'}</span></div>
+        <div class="field"><span class="label">结束时间：</span><span class="val">${r.end_date_str||'-'}</span></div>
+        <div class="field"><span class="label">采集时间：</span><span class="val">${collectStr}</span></div>
+      </div>
+      ${skus.length ? `
+      <div style="margin-top:10px;font-size:11px;color:#6b7280">SKU 明细（${skus.length} 个）</div>
+      <table class="act-sku-table">
+        <thead><tr><th>SKC ID</th><th>货号(extCode)</th><th>SKU ID</th><th>品类(properties)</th><th>活动申报价</th></tr></thead>
+        <tbody>
+          ${skus.map(s => {
+            const props = s.properties ? (typeof s.properties === 'object' ? Object.values(s.properties).join(' / ') : s.properties) : '-';
+            // 价格单位是分，除以100转元，保留2位小数
+            const price = s.activityPrice != null ? '¥' + (Number(s.activityPrice) / 100).toFixed(2) : '-';
+            return `<tr><td>${escapeHtml(s.skcId||'-')}</td><td>${escapeHtml(s.extCode||'-')}</td><td>${escapeHtml(s.skuId||'-')}</td><td>${escapeHtml(props)}</td><td>${price}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>` : ''}
+    </div>`;
+  });
+  cards.innerHTML = html;
+  meta.textContent = `${shopCount} 个店铺，共 ${filtered.length} 条活动${currentSearch ? `（搜索命中 ${filtered.length}/${rows.length}）` : ''}（仅未开始/进行中，最新一次采集）`;
+}
+
+/* ============================ 商品详情 tab ============================ */
+let effSkuPriceMap = {};    // sku_id -> {price(分), acts}（生效活动每个 SKU 的申报价，来自活动报名 sku_detail）
+let frontPriceMap = {};    // sku_id -> front_price（人工填的前台售价）
+let realStockMap = {};      // sku_id -> real_stock（人工填的仓库真实库存）
+let skuNameMap = {};         // sku_id -> sku_name（人工填的 SKU 产品名）
+async function loadProductDetail() {
+  try {
+    const qs = (currentShop ? 'mallId=' + encodeURIComponent(currentShop) + '&' : '') + 't=' + Date.now();
+    const mallQs = currentShop ? ('mallId=' + encodeURIComponent(currentShop) + '&t=' + Date.now()) : '';
+    const [rows, spRows] = await Promise.all([
+      fetch(API_PRD + '?' + qs).then(r => r.json()),
+      mallQs ? fetch('/api/effective-sku-price?' + mallQs).then(r => r.json()).catch(() => []) : Promise.resolve([]),
+    ]);
+    effSkuPriceMap = {};
+    (spRows || []).forEach(x => { if (x.sku_id != null) effSkuPriceMap[String(x.sku_id)] = x; });
+    // front_price / real_stock / sku_name 已由 snapshot 附加到每个 SKU 行；这里建 map 便于编辑后本地同步
+    frontPriceMap = {}; realStockMap = {}; skuNameMap = {};
+    (rows || []).forEach(r => {
+      if (r.sku_id != null) {
+        frontPriceMap[String(r.sku_id)] = r.front_price ?? null;
+        realStockMap[String(r.sku_id)] = r.real_stock ?? null;
+        skuNameMap[String(r.sku_id)] = r.sku_name ?? null;
+      }
+    });
+    renderProductDetail(rows);
+  } catch (e) {
+    document.getElementById('prdMeta').textContent = '商品详情加载失败：' + e.message;
+  }
+}
+
+function renderProductDetail(rows) {
+  const cards = document.getElementById('prdCards');
+  const meta = document.getElementById('prdMeta');
+  if (!rows || !rows.length) {
+    cards.innerHTML = '<div class="empty" style="padding:40px;text-align:center;color:#9ca3af">暂无商品详情（扩展会在采完活动后采 pageQuery）</div>';
+    meta.textContent = '暂无商品详情';
+    return;
+  }
+  // 搜索过滤（别名优先，原标题兜底）
+  const filtered = rows.filter(r => filterBySearch(r, 'alias_name', 'product_name'));
+  if (!filtered.length) {
+    cards.innerHTML = '<div class="empty" style="padding:40px;text-align:center;color:#9ca3af">无匹配商品（清空搜索框看全部）</div>';
+    meta.textContent = `${rows.length} 行 SKU 中无匹配 "${escapeHtml(currentSearch)}"`;
+    return;
+  }
+  // 按 SPU 分组（product_id + product_name 作 key，因不同店铺同 SPU 同名）
+  const groups = new Map();
+  filtered.forEach(r => {
+    const key = `${r.mall_id||''}|${r.product_id||''}`;
+    if (!groups.has(key)) groups.set(key, { mall_id: r.mall_id, shop_name: r.shop_name, product_id: r.product_id, product_name: r.product_name, alias_name: r.alias_name, captured_at: r.captured_at, image_url: r.product_image_url, skus: [] });
+    groups.get(key).skus.push(r);
+  });
+  // 排序：按 sortSel
+  const sk = document.getElementById('sortSel').value;
+  let groupArr = [...groups.values()];
+  if (sk === 'virtual_stock') groupArr.sort((a,b) => (sumSkuStock(b.skus)) - (sumSkuStock(a.skus)));
+  else if (sk === 'supplier_price') groupArr.sort((a,b) => (minSkuPrice(b.skus)) - (minSkuPrice(a.skus)));
+  else if (sk === 'product_id') groupArr.sort((a,b) => String(b.product_id||'').localeCompare(String(a.product_id||'')));
+
+  const shopCount = new Set(filtered.map(r => r.mall_id)).size;
+  let html = '';
+  groupArr.forEach(g => {
+    const collectStr = g.captured_at ? new Date(g.captured_at).toLocaleString() : '-';
+    const titleLine = g.alias_name
+      ? `<span style="font-weight:600">${escapeHtml(g.alias_name)}</span> <span style="font-size:11px;color:#9ca3af;font-weight:400">${escapeHtml((g.product_name||'').slice(0,40))}</span>`
+      : escapeHtml((g.product_name||'').slice(0,50));
+    const imgHtml = g.image_url
+      ? `<img src="${escapeHtml(g.image_url)}" onerror="this.style.display='none'" style="width:64px;height:64px;object-fit:cover;border-radius:6px;flex-shrink:0">`
+      : '';
+    // 前台售价按 SKU（在 SKU 表里内联）
+    html += `<div class="act-card">
+      <div class="act-card-head">
+        <div class="act-card-title" style="display:flex;gap:10px;align-items:center;min-width:0">${imgHtml}<span style="min-width:0">${escapeHtml(g.shop_name||'')} ｜ ${titleLine} <span style="font-size:11px;color:#9ca3af;font-weight:400">SPU ${escapeHtml(g.product_id||'')}</span></span></div>
+        <div><span class="tag tag-off">${g.skus.length} 个 SKU</span></div>
+      </div>
+      <div class="act-card-fields" style="margin-top:10px">
+        <div class="field"><span class="label">采集时间：</span><span class="val">${collectStr}</span></div>
+      </div>
+      <table class="act-sku-table">
+        <thead><tr><th>SKU ID</th><th>规格型号</th><th>SKU产品名</th><th>货号 (extCode)</th><th>真实库存</th><th>后台库存</th><th>申报价格</th><th>活动价格</th><th>前台售价</th></tr></thead>
+        <tbody>
+          ${g.skus.map(s => {
+            const ess = effSkuPriceMap[String(s.sku_id)];
+            let effTxt = '-';
+            if (ess && ess.activity_price != null) {
+              effTxt = '¥' + (Number(ess.activity_price) / 100).toFixed(2);
+              if (ess.activity_name) effTxt += `<div style="font-size:10px;color:#9ca3af;margin-top:2px">${escapeHtml(String(ess.activity_name).slice(0,30))}</div>`;
+            }
+            const fpVal = frontPriceMap[String(s.sku_id)] ?? '';
+            const rsVal = realStockMap[String(s.sku_id)] ?? '';
+            const snVal = skuNameMap[String(s.sku_id)] ?? '';
+            const mallAttr = escapeHtml(String(g.mall_id||''));
+            const skuAttr = escapeHtml(String(s.sku_id||''));
+            return `<tr>
+              <td>${escapeHtml(s.sku_id||'-')}</td>
+              <td>${escapeHtml(s.spec_name||'-')}</td>
+              <td><input type="text" class="sku-name-input" value="${escapeHtml(snVal===null?'':snVal)}" placeholder="人工填写" data-mall="${mallAttr}" data-sku="${skuAttr}" style="width:110px;padding:2px 4px;border:1px solid #d1d5db;border-radius:4px;font-size:12px"></td>
+              <td>${escapeHtml(s.ext_code||'-')}</td>
+              <td><input type="number" step="1" min="0" class="real-stock-input" value="${rsVal===null?'':rsVal}" placeholder="人工填写" data-mall="${mallAttr}" data-sku="${skuAttr}" style="width:70px;padding:2px 4px;border:1px solid #d1d5db;border-radius:4px;font-size:12px"></td>
+              <td>${s.virtual_stock==null?'-':s.virtual_stock}</td>
+              <td>${s.supplier_price==null?'-':'¥'+Number(s.supplier_price).toFixed(2)}</td>
+              <td>${effTxt}</td>
+              <td><input type="number" step="0.01" class="front-price-input" value="${fpVal===null?'':fpVal}" placeholder="人工填写" data-mall="${mallAttr}" data-sku="${skuAttr}" style="width:80px;padding:2px 4px;border:1px solid #d1d5db;border-radius:4px;font-size:12px"></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>`;
+  });
+  cards.innerHTML = html;
+  meta.textContent = `${shopCount} 个店铺，${groupArr.length} 个 SPU，共 ${filtered.length} 个 SKU${currentSearch ? `（搜索命中 ${filtered.length}/${rows.length}）` : ''}（最新一次采集）`;
+}
+function sumSkuStock(skus) { return skus.reduce((s,x) => s + (Number(x.virtual_stock)||0), 0); }
+function minSkuPrice(skus) { const vs = skus.map(x => Number(x.supplier_price)||Infinity); return vs.length ? Math.min(...vs) : 0; }
+
+async function loadAdSnapshot() {
+  try {
+    const qs = (currentShop ? 'mallId=' + encodeURIComponent(currentShop) + '&' : '') + 't=' + Date.now();
+    const url = API_AD + '?' + qs;
+    const r = await fetch(url);
+    const rows = await r.json();
+    renderAd(rows);
+  } catch (e) {
+    document.getElementById('adMeta').textContent = '广告数据加载失败：' + e.message;
+  }
+}
+
+function renderAd(rows) {
+  const tbody = document.getElementById('adTbody');
+  const meta = document.getElementById('adMeta');
+  if (!rows || !rows.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">暂无广告数据</td></tr>';
+    meta.textContent = '暂无广告数据（扩展会在采完流量后采 ads_detail）';
+    return;
+  }
+  // 搜索过滤（别名优先，原标题兜底）
+  const filtered = rows.filter(r => filterBySearch(r, 'alias_name', 'goods_title'));
+  if (!filtered.length) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">无匹配广告（清空搜索框看全部）</td></tr>';
+    meta.textContent = `${rows.length} 条广告中无匹配 "${escapeHtml(currentSearch)}"`;
+    return;
+  }
+  // 按店铺分组统计广告数
+  const shopCount = new Set(filtered.map(r => r.mall_id)).size;
+  const sk = document.getElementById('sortSel').value;
+  const sorted = [...filtered].sort((a,b) => (parseFloat(b[sk])||0) - (parseFloat(a[sk])||0));
+  tbody.innerHTML = sorted.map(r => {
+    const d = r.captured_at ? new Date(r.captured_at).toLocaleString() : '-';
+    const title = (r.goods_title || '').slice(0, 30);
+    const img = r.goods_image_url ? `<img src="${r.goods_image_url}" onerror="this.style.display='none'">` : '';
+    const primary = r.alias_name ? `<div style="font-weight:600;font-size:12px">${escapeHtml(r.alias_name)}</div><div class="name" style="font-size:11px;color:#9ca3af">${escapeHtml(title)}</div>` : `<div class="name" style="font-size:12px">${escapeHtml(title)}</div>`;
+    return `<tr>
+      <td class="sticky-col"><div class="goods-cell">${img}<div><div style="font-weight:600;font-size:12px">${escapeHtml(r.shop_name||'')}</div>${primary}<div style="font-size:11px;color:#9ca3af">SPU ${escapeHtml(r.spu_id||'')}</div></div></div></td>
+      <td>${r.roas_str == null ? '-' : r.roas_str}</td>
+      <td>${r.budget_str == null ? '-' : r.budget_str}</td>
+      <td>${r.transaction_cost_total == null ? '-' : '¥' + Number(r.transaction_cost_total).toFixed(2)}</td>
+      <td>${r.spend_total == null ? '-' : '¥' + Number(r.spend_total).toFixed(2)}</td>
+      <td>${d}</td>
+    </tr>`;
+  }).join('');
+  meta.textContent = `${shopCount} 个店铺，共 ${filtered.length} 条广告${currentSearch ? `（搜索命中 ${filtered.length}/${rows.length}）` : ''}（最新一次采集）`;
+}
+
+// 各 Tab 的排序选项
+const SORT_OPTIONS = {
+  flow: [['impression_count','曝光量'],['click_count','点击量'],['order_pay_order_num','支付订单量'],['order_pay_goods_num','支付件数'],['click_impression_rate','点击率'],['click_order_ratio','点击订单转化率'],['order_pay_impression_rate','曝光订单转化率']],
+  ads: [['spend_total','总花费'],['transaction_cost_total','每笔成交花费'],['roas_str','目标ROAS']],
+  activity: [['session_status','活动状态'],['activity_stock','活动库存'],['remaining_activity_stock','剩余库存']],
+  product: [['virtual_stock','后台库存合计'],['supplier_price','最低申报价'],['product_id','SPU ID']],
+  spu: [['unbound','未绑优先'],['spu_id','SPU ID'],['alias_name','别名']],
+};
+function updateSortOptions(pane) {
+  const sel = document.getElementById('sortSel');
+  const opts = SORT_OPTIONS[pane] || [];
+  sel.innerHTML = opts.map(([v,l]) => `<option value="${v}">${l}</option>`).join('');
+  // 控件显隐：spu pane 用自己的搜索框 + 列表刷新，不显示顶部"搜索"和店铺
+  document.getElementById('searchLabel').style.display = (pane === 'spu') ? 'none' : '';
+  document.querySelector('label:nth-of-type(1)').style.display = (pane === 'spu') ? 'none' : '';
+  // 触发当前 Tab 重新渲染
+  if (pane === 'flow') loadSnapshot();
+  else if (pane === 'ads') loadAdSnapshot();
+  else if (pane === 'activity') loadActivitySnapshot();
+  else if (pane === 'product') loadProductDetail();
+  else if (pane === 'spu') { /* sortSel 仅影响排序，已经有数据就重渲染 */ renderSpu(); }
+}
+// Tab 切换
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.pane').forEach(x => x.classList.remove('active'));
+    tab.classList.add('active');
+    currentPane = tab.dataset.pane;
+    document.getElementById('pane-' + currentPane).classList.add('active');
+    updateSortOptions(currentPane);
+    if (currentPane === 'spu') loadSpuList();
+  };
+});
+
+/* ============================ SPU 命名表 ============================ */
+async function loadSpuList() {
+  const meta = document.getElementById('spuMeta');
+  meta.textContent = '加载中…';
+  try {
+    const r = await fetch(API_SPU_LIST + '?t=' + Date.now());
+    allSpuRows = await r.json();
+    renderSpu();
+  } catch (e) {
+    meta.textContent = '加载失败：' + e.message;
+    allSpuRows = [];
+  }
+}
+
+function renderSpu() {
+  const tbody = document.getElementById('spuTbody');
+  const meta = document.getElementById('spuMeta');
+  if (!allSpuRows || !allSpuRows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty">暂无 SPU（请确保有采集数据）</td></tr>';
+    meta.textContent = '暂无 SPU';
+    return;
+  }
+  // 本地搜索过滤
+  const kw = (document.getElementById('spuSearch').value || '').toLowerCase().trim();
+  let filtered = allSpuRows;
+  if (kw) {
+    filtered = allSpuRows.filter(r =>
+      String(r.spu_id||'').toLowerCase().includes(kw) ||
+      String(r.goods_name||'').toLowerCase().includes(kw) ||
+      String(r.alias_name||'').toLowerCase().includes(kw));
+  }
+  // 排序
+  const sk = document.getElementById('sortSel').value;
+  if (sk === 'spu_id') filtered.sort((a,b) => String(a.spu_id).localeCompare(String(b.spu_id)));
+  else if (sk === 'alias_name') filtered.sort((a,b) => String(a.alias_name||'').localeCompare(String(b.alias_name||'')));
+  else filtered.sort((a,b) => (a.alias_name ? 1 : 0) - (b.alias_name ? 1 : 0)); // 未绑优先
+
+  tbody.innerHTML = filtered.map(r => {
+    const boundTag = r.alias_name ? '<span class="spu-tag">已绑</span>' : '<span class="spu-tag empty">未绑</span>';
+    const title = (r.goods_name || '').slice(0, 60);
+    return `<tr data-spu="${escapeHtml(r.spu_id)}">
+      <td>${boundTag}</td>
+      <td style="font-family:ui-monospace,Consolas,monospace">${escapeHtml(r.spu_id)}</td>
+      <td style="color:#374151;font-size:12px">${escapeHtml(title)}</td>
+      <td><input type="text" class="alias-input" value="${escapeHtml(r.alias_name||'')}" placeholder="输入易记的产品名" data-spu="${escapeHtml(r.spu_id)}"></td>
+      <td>
+        <button class="save-btn" data-act="save" data-spu="${escapeHtml(r.spu_id)}">保存</button>
+        ${r.alias_name ? `<button class="del-btn" data-act="del" data-spu="${escapeHtml(r.spu_id)}">删除</button>` : ''}
+      </td>
+    </tr>`;
+  }).join('');
+  meta.textContent = `共 ${allSpuRows.length} 个 SPU，已绑 ${allSpuRows.filter(r=>r.alias_name).length}，未绑 ${allSpuRows.filter(r=>!r.alias_name).length}${kw ? `　搜索命中 ${filtered.length}` : ''}`;
+}
+
+// 表格事件代理：保存/删除
+document.getElementById('spuTbody').addEventListener('click', async (e) => {
+  const t = e.target;
+  if (!t.classList.contains('save-btn') && !t.classList.contains('del-btn')) return;
+  const spuId = t.dataset.spu;
+  const act = t.dataset.act;
+  const tr = t.closest('tr');
+  if (act === 'del') {
+    if (!confirm(`确认删除 SPU ${spuId} 的别名？`)) return;
+    try {
+      await fetch(`${API_SPU_ALIAS}?spu_id=${encodeURIComponent(spuId)}`, { method: 'DELETE' });
+      // 更新本地数据 + 重渲染
+      const row = allSpuRows.find(r => String(r.spu_id) === String(spuId));
+      if (row) row.alias_name = null;
+      renderSpu();
+      // 同步刷新三个数据 tab（让它们的 alias_name 也跟着变）
+      if (currentShop === null || currentShop) { loadSnapshot(); loadAdSnapshot(); loadActivitySnapshot(); loadProductDetail(); }
+    } catch (err) { alert('删除失败：' + err.message); }
+    return;
+  }
+  // act === 'save'
+  const input = tr.querySelector('.alias-input');
+  const val = (input.value || '').trim();
+  const old = allSpuRows.find(r => String(r.spu_id) === String(spuId));
+  if ((old && old.alias_name) === val) { return; } // 没变化
+  try {
+    const resp = await fetch(API_SPU_ALIAS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ spu_id: spuId, alias_name: val }),
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    if (old) old.alias_name = val || null;
+    const orig = t.textContent;
+    t.textContent = '已保存 ✓';
+    t.classList.add('btnSave-on');
+    setTimeout(() => { t.textContent = orig; t.classList.remove('btnSave-on'); }, 1000);
+    // 同步刷新三个数据 tab 的 alias
+    loadSnapshot(); loadAdSnapshot(); loadActivitySnapshot(); loadProductDetail();
+  } catch (err) { alert('保存失败：' + err.message); }
+});
+
+// SPU 命名 tab 的搜索框 + 刷新按钮
+document.getElementById('spuSearch').addEventListener('input', renderSpu);
+document.getElementById('spuRefreshBtn').onclick = loadSpuList;
+
+// 商品详情 tab：导入 Excel（真实库存 / SKU产品名，按货号匹配）—— 先预览，确认后才写入
+let pendingImport = null;   // {filename, data} 待确认导入的文件
+document.getElementById('importSkuBtn').addEventListener('click', () => document.getElementById('importSkuFile').click());
+document.getElementById('importSkuFile').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const msg = document.getElementById('importSkuMsg');
+  const wrap = document.getElementById('importPreviewWrap');
+  const reader = new FileReader();
+  reader.onload = async () => {
+    msg.textContent = '解析中…';
+    wrap.style.display = 'none';
+    try {
+      const resp = await fetch('/api/import-sku', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, data: reader.result, mall_id: currentShop || null, dry_run: true }),
+      });
+      const res = await resp.json();
+      if (!resp.ok) throw new Error(res.error || ('HTTP ' + resp.status));
+      pendingImport = { filename: file.name, data: reader.result };
+      const un = res.unmatched || [];
+      let txt = `已解析 ${res.total} 行，可匹配 ${res.matched_rows} 行，未匹配货号 ${un.length} 个`;
+      msg.textContent = txt;
+      msg.style.color = '#6b7280';
+      renderImportPreview(res);
+    } catch (err) {
+      pendingImport = null;
+      msg.textContent = '解析失败：' + err.message;
+      msg.style.color = '#dc2626';
+    }
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+});
+function renderImportPreview(res) {
+  const wrap = document.getElementById('importPreviewWrap');
+  const box = document.getElementById('importPreviewTable');
+  const unSet = new Set(res.unmatched || []);
+  const preview = res.preview || [];
+  const hasStock = preview.some(p => p.real_stock != null && p.real_stock !== '');
+  const hasName = preview.some(p => p.sku_name != null && p.sku_name !== '');
+  const rowsHtml = preview.map(p => {
+    const ok = !unSet.has(String(p.ext_code).trim());
+    return `<tr>
+      <td>${escapeHtml(p.ext_code)}</td>
+      ${hasStock ? `<td>${escapeHtml(p.real_stock || '')}</td>` : ''}
+      ${hasName ? `<td>${escapeHtml(p.sku_name || '')}</td>` : ''}
+      <td style="color:${ok ? '#10b981' : '#dc2626'}">${ok ? '✓ 可匹配' : '✗ 未匹配'}</td>
+    </tr>`;
+  }).join('');
+  box.innerHTML = `<table class="act-sku-table" style="font-size:12px">
+    <thead><tr><th>货号</th>${hasStock ? '<th>真实库存</th>' : ''}${hasName ? '<th>SKU产品名</th>' : ''}<th>状态</th></tr></thead>
+    <tbody>${rowsHtml}</tbody></table>
+    ${preview.length >= (res.total || 0) ? '' : `<div style="font-size:11px;color:#9ca3af;margin-top:4px">仅显示前 ${preview.length} 行</div>`}`;
+  wrap.style.display = 'block';
+  const confirmBtn = document.getElementById('importConfirmBtn');
+  confirmBtn.disabled = false;
+  confirmBtn.textContent = `确认导入（${res.matched_rows} 行）`;
+}
+document.getElementById('importConfirmBtn').addEventListener('click', async () => {
+  const msg = document.getElementById('importSkuMsg');
+  const wrap = document.getElementById('importPreviewWrap');
+  if (!pendingImport) return;
+  msg.textContent = '导入中…';
+  msg.style.color = '#6b7280';
+  try {
+    const resp = await fetch('/api/import-sku', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename: pendingImport.filename, data: pendingImport.data, mall_id: currentShop || null }),
+    });
+    const res = await resp.json();
+    if (!resp.ok) throw new Error(res.error || ('HTTP ' + resp.status));
+    const un = res.unmatched || [];
+    let txt = `导入成功：匹配 ${res.matched_rows}/${res.total} 行，写入 ${res.updated} 个字段`;
+    if (un.length) txt += `；未匹配货号 ${un.length} 个：${un.slice(0, 20).join('、')}${un.length > 20 ? '…' : ''}`;
+    msg.textContent = txt;
+    msg.style.color = un.length ? '#d97706' : '#10b981';
+    wrap.style.display = 'none';
+    pendingImport = null;
+    await loadProductDetail();
+  } catch (err) {
+    msg.textContent = '导入失败：' + err.message;
+    msg.style.color = '#dc2626';
+  }
+});
+document.getElementById('importCancelBtn').addEventListener('click', () => {
+  pendingImport = null;
+  document.getElementById('importPreviewWrap').style.display = 'none';
+  const msg = document.getElementById('importSkuMsg');
+  msg.textContent = '已取消导入';
+  msg.style.color = '#6b7280';
+});
+
+// 商品详情 tab：前台售价内联输入（失焦或回车保存）
+document.getElementById('prdCards').addEventListener('change', async (e) => {
+  const t = e.target;
+  if (!t.classList) return;
+  // 前台售价
+  if (t.classList.contains('front-price-input')) {
+    const mall = t.dataset.mall, sku = t.dataset.sku;
+    const val = (t.value || '').trim();
+    const orig = (frontPriceMap[String(sku)] ?? '').toString();
+    if (val === orig) return;
+    try {
+      const resp = await fetch('/api/front-price', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mall_id: mall, sku_id: sku, front_price: val === '' ? null : Number(val) }),
+      });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      frontPriceMap[String(sku)] = val === '' ? null : Number(val);
+      _flashSaved(t);
+    } catch (err) { alert('前台售价保存失败：' + err.message); }
+    return;
+  }
+  // 仓库真实库存
+  if (t.classList.contains('real-stock-input')) {
+    const mall = t.dataset.mall, sku = t.dataset.sku;
+    const val = (t.value || '').trim();
+    const orig = (realStockMap[String(sku)] ?? '').toString();
+    if (val === orig) return;
+    try {
+      const resp = await fetch('/api/real-stock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mall_id: mall, sku_id: sku, real_stock: val === '' ? null : Number(val) }),
+      });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      realStockMap[String(sku)] = val === '' ? null : Number(val);
+      _flashSaved(t);
+    } catch (err) { alert('真实库存保存失败：' + err.message); }
+    return;
+  }
+  // SKU 产品名
+  if (t.classList.contains('sku-name-input')) {
+    const mall = t.dataset.mall, sku = t.dataset.sku;
+    const val = (t.value || '').trim();
+    const orig = (skuNameMap[String(sku)] ?? '').toString();
+    if (val === orig) return;
+    try {
+      const resp = await fetch('/api/sku-name', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mall_id: mall, sku_id: sku, sku_name: val === '' ? null : val }),
+      });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      skuNameMap[String(sku)] = val === '' ? null : val;
+      _flashSaved(t);
+    } catch (err) { alert('SKU产品名保存失败：' + err.message); }
+    return;
+  }
+});
+function _flashSaved(t) {
+  const wrap = t.parentElement;
+  if (!wrap) return;
+  const mark = document.createElement('span');
+  mark.textContent = ' ✓';
+  mark.style.cssText = 'color:#10b981;font-size:11px;font-weight:600';
+  wrap.appendChild(mark);
+  setTimeout(() => mark.remove(), 1200);
+}
+
+/* ---------------- 顶部搜索框（flow/ads/activity 三个 tab 共用） ---------------- */
+const searchBox = document.getElementById('searchBox');
+let searchDebounce = null;
+searchBox.addEventListener('input', () => {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    currentSearch = searchBox.value.trim();
+    if (currentPane === 'flow') loadSnapshot();
+    else if (currentPane === 'ads') loadAdSnapshot();
+    else if (currentPane === 'activity') loadActivitySnapshot();
+  }, 250);
+});
+
+/* ---------------- 导出 Excel：分区（SPU 流量广告 / SKU 明细），各自独立生成 ---------------- */
+const API_EXPORT_FIELDS = '/api/export-fields';
+const API_EXPORT = '/api/export';
+let exportDefs = { flow: [], sku: [] }; // {flow:[{key,label}], sku:[{key,label}]}
+
+async function openExportModal() {
+  const modal = document.getElementById('exportModal');
+  const box = document.getElementById('exportContent');
+  modal.style.display = 'flex';
+  try {
+    if (!exportDefs.flow.length || !exportDefs.sku.length) {
+      const r = await fetch(API_EXPORT_FIELDS + '?t=' + Date.now());
+      const j = await r.json();
+      exportDefs = { flow: Array.isArray(j.flow) ? j.flow : [], sku: Array.isArray(j.sku) ? j.sku : [] };
+    }
+  } catch (e) {
+    box.innerHTML = '<div style="color:#dc2626;padding:10px">获取字段失败：' + e.message + '</div>';
+    return;
+  }
+  if (!exportDefs.flow.length || !exportDefs.sku.length) {
+    box.innerHTML = '<div style="color:#dc2626;padding:10px">后端未返回字段定义，请重启 receiver_server.py 后刷新本页重试。</div>';
+    return;
+  }
+  const section = (title, desc, group) => `
+    <div style="border:1px solid #e5e7eb;border-radius:8px;padding:10px 12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <b style="font-size:13px">${title}</b>
+        <span>
+          <button type="button" class="exp-all" data-group="${group}" style="padding:2px 10px;font-size:12px;border:1px solid #d1d5db;background:#fff;border-radius:4px;cursor:pointer">全选</button>
+          <button type="button" class="exp-none" data-group="${group}" style="padding:2px 10px;font-size:12px;border:1px solid #d1d5db;background:#fff;border-radius:4px;cursor:pointer">全不选</button>
+        </span>
+      </div>
+      <div style="font-size:11px;color:#9ca3af;margin-bottom:6px">${desc}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12px">
+        ${exportDefs[group].map(f => `<label style="cursor:pointer;white-space:nowrap"><input type="checkbox" class="exp-fld" data-group="${group}" value="${f.key}" checked> ${f.label}</label>`).join('')}
+      </div>
+      <div style="display:flex;justify-content:flex-end;margin-top:8px">
+        <button data-dl="${group}" style="padding:6px 16px;border:none;background:#2563eb;color:#fff;border-radius:6px;cursor:pointer">生成并下载（${title.replace('（', '').replace('）', '')}）.xlsx</button>
+      </div>
+    </div>`;
+  box.innerHTML = section('以上：SPU 流量广告表', '每个在售 SPU 一行：流量 + 广告 + 产品名。店铺范围随顶部选择。', 'flow')
+    + section('以下：SKU 明细表', '每个 SPU 下每个 SKU 一行：SKU 规格/库存/价格 + 产品名。店铺范围随顶部选择。', 'sku');
+  box.querySelectorAll('.exp-all').forEach(b => b.onclick = () => {
+    box.querySelectorAll(`.exp-fld[data-group="${b.dataset.group}"]`).forEach(cb => cb.checked = true);
+  });
+  box.querySelectorAll('.exp-none').forEach(b => b.onclick = () => {
+    box.querySelectorAll(`.exp-fld[data-group="${b.dataset.group}"]`).forEach(cb => cb.checked = false);
+  });
+}
+
+document.getElementById('exportBtn').onclick = openExportModal;
+document.getElementById('exportClose').onclick = () => { document.getElementById('exportModal').style.display = 'none'; };
+document.getElementById('exportModal').addEventListener('click', (e) => {
+  if (e.target === document.getElementById('exportModal')) e.currentTarget.style.display = 'none';
+});
+
+async function doExport(group, btn) {
+  const box = document.getElementById('exportContent');
+  const keys = [...box.querySelectorAll(`.exp-fld[data-group="${group}"]:checked`)].map(cb => cb.value);
+  if (!keys.length) { alert('请至少勾选一个字段'); return; }
+  let shopIds = currentShop ? [currentShop] : allShops.map(s => s.mall_id);
+  if (!shopIds.length) { alert('暂无店铺数据'); return; }
+  const qs = new URLSearchParams();
+  qs.set('type', group);
+  qs.set('shops', shopIds.join(','));
+  qs.set('f', keys.join(','));
+  qs.set('t', Date.now());
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '生成中…';
+  try {
+    const r = await fetch(API_EXPORT + '?' + qs.toString());
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      throw new Error(err.error || ('HTTP ' + r.status));
+    }
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (group === 'sku' ? 'temu_sku' : 'temu_flow') + '_' + new Date().toISOString().slice(0, 16).replace('T', '_').replace(':', '') + '.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) {
+    alert('导出失败：' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+}
+
+document.getElementById('exportContent').addEventListener('click', (e) => {
+  const dl = e.target.closest('[data-dl]');
+  if (dl) doExport(dl.dataset.dl, dl);
+});
+
+async function start() {
+  await loadShops();
+  await loadSnapshot();
+  await loadAdSnapshot();
+  await loadActivitySnapshot();
+  if (timer) clearInterval(timer);
+  timer = setInterval(() => {
+    if (currentPane === 'spu') return; // SPU 命名 tab 不自动刷新（手动按刷新）
+    loadSnapshot(); loadAdSnapshot(); loadActivitySnapshot(); loadProductDetail();
+  }, 30000); // 30 秒自动刷新
+}
+start();
+</script>
+</body>
+</html>

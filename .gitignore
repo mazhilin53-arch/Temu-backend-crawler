@@ -1,0 +1,22 @@
+# 数据库与数据
+collected.db
+*.db
+*.sqlite
+*.sqlite3
+activity_sample.json
+
+# 运行日志
+server.out.log
+server.err.log
+*.log
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 构建产物
+temu-crawler-extension.zip
+
+# 本地环境
+.claude/
+.env

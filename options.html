@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Temu Backend Crawler - 配置</title>
+  <style>
+    :root {
+      --bg: #f5f6f8;
+      --card: #ffffff;
+      --border: #e3e5e9;
+      --accent: #2563eb;
+      --danger: #dc2626;
+      --muted: #6b7280;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: #1f2937;
+      padding: 24px;
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    h1 { font-size: 20px; margin: 0; }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    h2 { font-size: 14px; margin: 0 0 12px; color: var(--muted); font-weight: 600; }
+    label { display: block; font-size: 13px; margin: 10px 0 4px; color: #374151; }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    .row { display: flex; gap: 8px; }
+    .row input { flex: 1; }
+    button {
+      padding: 8px 14px;
+      border: none;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    button:hover { opacity: 0.9; }
+    button.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+    .url-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .url-item .info { flex: 1; word-break: break-all; }
+    .url-item .info b { font-size: 14px; }
+    .url-item .mall { color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
+    .add-form { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 10px; }
+    .add-form input { font-size: 13px; }
+    .hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; line-height: 1.6; }
+    .actions { display: flex; justify-content: flex-end; }
+    #status { font-size: 13px; line-height: 1.7; }
+    .on { color: #16a34a; }
+    .off { color: var(--danger); }
+
+    /* 开关 */
+    .switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .switch input { display: none; }
+    .slider {
+      width: 42px; height: 22px; border-radius: 22px;
+      background: #cbd5e1; position: relative; transition: .2s;
+    }
+    .slider::before {
+      content: ""; position: absolute; width: 18px; height: 18px;
+      left: 2px; top: 2px; background: #fff; border-radius: 50%; transition: .2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(20px); }
+    .label-text { font-size: 14px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Temu Backend Crawler</h1>
+    <label class="switch">
+      <input type="checkbox" id="toggleEnabled" />
+      <span class="slider"></span>
+      <span class="label-text">调度器</span>
+    </label>
+  </header>
+
+  <section>
+    <h2>运行状态</h2>
+    <div id="status">读取中…</div>
+  </section>
+
+  <section>
+    <h2>基础配置</h2>
+    <label>采集目标页面 URL</label>
+    <input type="text" id="pageUrl" placeholder="https://agentseller-us.temu.com/main/flux-analysis" />
+    <label>数据接收服务地址</label>
+    <input type="text" id="backendApiUrl" placeholder="http://127.0.0.1:8000/receive" />
+    <label>采集间隔（秒，每次采完一次后等待，精确不随机）</label>
+    <input type="number" id="intervalSec" min="1" step="1" value="60" />
+  </section>
+
+  <section>
+    <h2>店铺队列</h2>
+    <div id="shopList"></div>
+    <div class="add-form">
+      <input type="text" id="newShopName" placeholder="店铺名称" />
+      <input type="text" id="newMallId" placeholder="mallId（如 634418217808961）" />
+      <button id="addShop" style="grid-column: 1 / -1;">添加店铺</button>
+    </div>
+    <p class="hint">单店铺模式：每个 Profile 只填当前登录的那一个店铺的 mallId。mallId 来源：登录后访问 flux-analysis，F12 -> Network -> userInfo 接口 -> 响应 result.mallList[].mallId。</p>
+    <p class="hint" style="color:#b45309;">⚠️ 每个扩展实例只填<strong>当前登录账号</strong>下的店铺。账号不同请用不同 Chrome 用户(Profile)分别安装扩展，互不混用。</p>
+  </section>
+
+  <div class="actions">
+    <button id="save">保存配置</button>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "Temu Backend Crawler",
+  "version": "1.0.0",
+  "description": "多标签页定时调度 + 接口拦截，自动采集卖家后台数据并回传至本地/远程服务。",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage", "tabs", "alarms", "debugger"],
+  "host_permissions": ["https://*.temu.com/*", "http://192.168.2.22:8000/*", "http://127.0.0.1:8000/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://*.temu.com/*"],
+      "js": ["injected.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://*.temu.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED",
+      "all_frames": false
+    }
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "Temu Backend Crawler"
+  }
+}

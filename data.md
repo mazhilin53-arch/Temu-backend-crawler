@@ -1,0 +1,30 @@
+曝光量：impressionCount
+曝光量环比增长：impressionCountLinkRelative
+点击量：clickCount
+点击量环比增长：clickCountLinkRelative
+支付订单量：orderPayOrderNum
+支付订单量环比增长：orderPayOrderNumLinkRelative
+支付件数：orderPayGoodsNum
+支付件数环比增长：orderPayGoodsNumLinkRelative
+点击率：clickImpressionRate
+点击率环比增长：clickImpressionRateLinkRelative
+点击订单转化率：clickOrderRatio
+点击订单转化率环比增长：clickOrderRatioLinkRelative
+曝光订单转化率：orderPayImpressionRate
+曝光订单转化率环比增长：orderPayImpressionRateLinkRelative
+商品SKU列表：productSkuExtCodeList
+商品ID：productId
+数据实时日期：pt
+商品标题：goodsName
+流量限制状态：flowLimitStatus  2代表商品流量待关注，0代表商品流量正常，
+流量状态：flowGrowStatus  0代表加速器未开启，1代表流量加速中
+售卖状态：siteStatus  0代表未售，1代表在售
+店铺名称：supplierName
+店铺ID：supplierId
+站点：siteName
+
+
+
+
+
+
